@@ -1,81 +1,76 @@
 # Design Notes
 
-## Static vs JS Fallback
+## Hybrid Scraping Architecture (Static + JS)
 
-**Strategy**: The scraper attempts static scraping first using httpx and selectolax. It then evaluates whether the static HTML is sufficient using a heuristic:
+**Core Strategy**: The system prioritizes speed by attempting static scraping (`httpx` + `selectolax`) first. It intelligently evaluates the response to determine if JavaScript execution is required.
 
-1. **Framework Detection**: Checks for React, Vue, or Angular in script tags
-2. **Content Length**: If a JS framework is detected and text content is < 500 characters, it likely needs JS rendering
-3. **Text Threshold**: If text content > 1000 characters, static is likely sufficient
+**Heuristic Decision Matrix**:
+1.  **Framework Detection**: Scans for signals of JS frameworks (React, Vue, Angular) in script tags.
+2.  **Content Volume Check**: If a framework is detected AND text content is low (< 500 chars), the page is assumed to be JS-dependent.
+3.  **Density Threshold**: If text content exceeds 1000 characters, static output is generally deemed sufficient.
 
-If static scraping appears insufficient (based on the heuristic) or fails, the system automatically falls back to Playwright for JavaScript rendering.
+*Fallback Logic*: If the static attempt is deemed insufficient based on these heuristics, or if it encounters a critical failure, the pipeline seamlessly transitions to `Playwright` for full browser-based rendering.
 
-## Wait Strategy for JS
+## Rendering & Wait Mechanisms
 
-- [x] Network idle : Waits for `networkidle` state (up to 10 seconds)
-- [x] Fixed Delay: Adds a 1-second delay after initial load
-- [x] Wait for selectors:  Wait for common content selectors (`main`, `article`, `body`, `[role='main']`) with 2-second timeout each
+To ensure stability during JS-rendered scraping:
 
+- [x] **Network Consistency**: Waits for the `networkidle` state (max 10s nominal wait).
+- [x] **Stabilization Delay**: Enforces a fixed 1-second stabilization buffer after load.
+- [x] **Selector Validation**: Actively polls for core structural elements (`main`, `article`, `body`, `[role='main']`) with individual 2-second timeouts to confirm render completion.
 
-## Click & Scroll Strategy
+## Interaction & Navigation Logic
 
-**Click flows implemented:**
-- **Tabs**: Detects and clicks `[role="tab"]` elements, tab buttons with `aria-controls`, and elements with `.tab` class
-- **Load More**: Searches for buttons containing "Load more", "Show more", "See more" text, or elements with `load-more`/`show-more` in class/id
-- **Pagination**: Follows "Next" links and `[rel="next"]` elements
+**Automated Click-Flows**:
+-   **Tab Handling**: Auto-detects and engages `[role="tab"]`, `aria-controls` buttons, and generic `.tab` elements.
+-   **Content Expansion**: Targets "Load more", "Show more", or "See more" triggers (text or ID/class match).
+-   **Pagination**: Identifies and interacts with "Next" links or `[rel="next"]` anchors.
 
-**Scroll / pagination approach:**
-- Performs scroll operations to reach depth ≥ 3
-- Scrolls to bottom of page and waits 2 seconds for content to load
-- Tracks scroll height to detect when new content loads
-- Stops if no new content appears after 2 consecutive scrolls
-- Follows pagination links when detected, resetting scroll count for new pages
+**Scrolling & Depth Control**:
+-   **Depth Strategy**: Targets a traversal depth of ≥ 3 actions.
+-   **Lazy Load Handling**: Scrolls to bottom, waits 2 seconds, and verifies content growth.
+-   **Termination**: Aborts if 2 consecutive scrolls yield no DOM expansion.
+-   **Reset On Navigation**: Scraper resets scroll counters upon following a pagination link.
 
-**Stop conditions:**
-- Maximum depth of 3 pages/scrolls reached
-- No new content detected after 2 scrolls
-- Timeout (30 seconds for page load, 2 seconds for interactions)
+**Safety Limits**:
+-   Max Depth: 3 pages/scroll cycles.
+-   Stagnation Limit: 2 consecutive empty actions.
+-   Global Timeout: 30s page load / 2s per interaction.
 
-## Section Grouping & Labels
+## Content Segmentation & Labeling
 
-**Group DOM into sections:**
-1. **Semantic Landmarks**: First attempts to extract sections from semantic HTML elements (`header`, `nav`, `main`, `section`, `article`, `footer`)
-2. **Heading-Based**: If no landmarks found, groups content under headings (h1-h3) and their following content
-3. **Fallback**: If neither method works, creates a single section from the `body` element
+**Section Extraction Tree**:
+1.  **Semantic Priority**: Primary extraction looks for `header`, `nav`, `main`, `section`, `article`, `footer`.
+2.  **Heading Grouping**: Falls back to grouping content logically under `h1`-`h3` headers.
+3.  **Universal Fallback**: treats `body` as a single section if structure is undefined.
 
-**Derive section `type` and `label`:**
-- **Type Detection**:
-  - Uses semantic HTML tags (header→nav, nav→nav, footer→footer, etc.)
-  - Checks class/id for keywords: "hero"→hero, "pricing"→pricing, "faq"→faq, "grid"→grid, "list"→list
-  - Defaults to "section" or "unknown" if no match
-- **Label Generation**:
-  1. Uses first heading (h1-h6) in the section
-  2. Falls back to `aria-label` or `data-label` attributes
-  3. Uses first 5-7 words of section text
-  4. Final fallback: tag name capitalized
+**Metadata Generation**:
+-   **Type Inference**: Maps tags (e.g., `nav` → "navigation") or class/ID keywords ("hero", "pricing", "faq") to standardized types.
+-   **Label Resolution**:
+    1.  First heading text (`h1`-`h6`).
+    2.  `aria-label` or `data-label` attributes.
+    3.  First 5-7 words of text content (truncated).
+    4.  Capitalized tag name (e.g., "Section").
 
-## Noise Filtering & Truncation
+## Content Cleaning & Optimization
 
-**Filtering out:**
-- Cookie banners: `[class*="cookie"]`, `[id*="cookie"]`
-- Popups/modals: `[class*="popup"]`, `[class*="modal"]`, `[id*="popup"]`, `[id*="modal"]`
-- Overlays: `[class*="overlay"]`, `[id*="overlay"]`
-- Dialogs: `[role="dialog"]`, `[role="alertdialog"]`
-- Banners: `[class*="banner"]`, `[id*="banner"]`
+**Noise Reduction**:
+Pre-parsing cleanup removes non-content DOM elements:
+-   **Compliance**: Cookie banners, consent dialogs.
+-   **Interstitials**: Popups, modals, overlays.
+-   **UI Clutter**: Dialogs, alert banners.
 
-These elements are removed from the DOM before section parsing to ensure clean content extraction.
+**Data Truncation**:
+-   **Limit**: Raw HTML is capped at 5000 characters per section.
+-   **Indicator**: The `truncated: true` flag is set when this limit is enforced; otherwise `false`.
 
-**Truncate `rawHtml` and set `truncated`:**
-- **Truncation Limit**: 5000 characters
-- **Method**: If HTML exceeds 5000 chars, truncate and append "..."
-- **Flag**: Set `truncated: true` if truncated, `false` otherwise
+## Robust Error Management
 
-## Error Handling
+The pipeline captures and categorizes failures to maintain system stability:
 
-Errors are collected throughout the scraping process and included in the response:
-- **Validation Errors**: Invalid URL schemes, malformed URLs
-- **Fetch Errors**: Network failures, timeouts, HTTP errors
-- **Render Errors**: Playwright failures, browser crashes
-- **Parse Errors**: HTML parsing failures, section extraction issues
+-   **Validation**: Malformed URLs or unsupported schemes.
+-   **Fetch**: Network timeouts, DNS failures, HTTP 4xx/5xx.
+-   **Render**: Browser crashes or Playwright execution errors.
+-   **Parse**: Selectolax extraction failures or DOM anomalies.
 
-All errors include a `message` and `phase` (validation, fetch, render, parse) for debugging.
+*Debugging*: All error objects include a specific `phase` and descriptive `message`.

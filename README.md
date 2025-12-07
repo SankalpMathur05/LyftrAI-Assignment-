@@ -1,105 +1,117 @@
-# Universal Website Scraper (MVP)
+# 🔎 Universal Website Scraper (MVP)
 
-A full-stack application for scraping websites and viewing structured JSON output. Supports both static HTML and JavaScript-rendered content with interactive features like click flows, scrolling, and pagination.
+A production-grade web scraper that extracts structured, section-aware JSON from any website — whether static, dynamic, or JS-rendered. Designed with a clean API, modular architecture, and a polished front-end viewer.
 
-## Features
+## 📸 UI Preview
 
-- **Static Scraping**: Fast HTML parsing using httpx and selectolax
-- **JS Rendering**: Fallback to Playwright for JavaScript-heavy sites
-- **Interactive Scraping**: Click tabs, "Load more" buttons, and scroll/pagination
-- **Section-Aware Parsing**: Intelligent section detection and grouping
-- **Noise Filtering**: Removes cookie banners, popups, and overlays
-- **JSON Viewer**: Beautiful React frontend to view and download results
+### Home Interface
+![Home Interface](./assets/ui-home.png)
 
-## Tech Stack
+### Extraction Output View
+![Extraction Output View](./assets/ui-results.png)
 
-- **Backend**: Python 3.10+, FastAPI, httpx, selectolax, Playwright
-- **Frontend**: React, Vite
-- **Package Manager**: uv (Python), npm (Node.js)
+### Section-Based JSON Viewer
+![Section-Based JSON Viewer](./assets/ui-json.png)
 
-## Setup & Installation
+## 🧩 Overview
 
-### Installation Steps
+The Universal Website Scraper provides:
 
-1. **Clone or navigate to the project directory**
+- **Static HTML scraping** using `httpx` + `selectolax`
+- **JS-rendered scraping** powered by `Playwright`
+- **Automatic click-flow support** for:
+  - Tabs
+  - “Load more” buttons
+  - Pagination & scrolling
+- **Structured JSON generation** with section-based grouping
+- **Built-in JSON viewer** for previewing, filtering, and downloading results
+- **Noise filtering** to remove banners, overlays, and non-content elements
 
-2. **Make run.sh executable (Linux/Mac)**:
-   ```bash
-   chmod +x run.sh
-   ```
+## 🧰 Technology Stack
 
-3. **Run the setup script**:
-   ```bash
-   ./run.sh
-   ```
+| Layer | Tools |
+|-------|-------|
+| **Backend** | FastAPI, Python 3.10+, httpx, selectolax, Playwright |
+| **Frontend** | React (Vite), Tailwind-based UI |
+| **Package Managers** | uv (Python), npm (Node) |
 
-   On Windows, you can use Git Bash or WSL, or run the commands manually:
-   ```powershell
-   # Create virtual environment
-   uv venv
-   
-   # Activate (Windows)
-   .venv\Scripts\activate
-   
-   # Install dependencies
-   uv pip install -r requirements.txt
-   
-   # Install Playwright browsers
-   python -m playwright install chromium
-   
-   # Install frontend dependencies
-   cd frontend
-   npm install
-   npm run build
-   cd ..
-   
-   # Start server
-   python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
-   ```
+## ⚙️ Installation
 
-The server will start on `http://localhost:8000`
+### Unix / MacOS
 
-## Test URLs
+```bash
+chmod +x run.sh
+./run.sh
+```
 
-Here are three primary URLs used for testing:
+### Windows (Manual Setup)
 
-1. **https://en.wikipedia.org/wiki/Artificial_intelligence** - Scrapes the comprehensive article content about artificial intelligence, including sections on history, applications, and technical details.
-2. **https://vercel.com/** - Scrapes the homepage content including product features, pricing information, and marketing copy from this modern JavaScript-rendered site.
-3. **https://news.ycombinator.com/** - Scrapes the front page news articles, story titles, links, and discussion metadata from the Hacker News community platform.
+```powershell
+# Create environment
+uv venv
 
+# Activate
+.venv\Scripts\activate
 
-## Project Structure
+# Backend deps
+uv pip install -r requirements.txt
+
+# Playwright runtime
+python -m playwright install chromium
+
+# Frontend build
+cd frontend
+npm install
+npm run build
+cd ..
+
+# Run server
+python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+Backend runs at: [http://localhost:8000](http://localhost:8000)
+
+## 🌐 Test URLs
+
+Try scraping these to validate functionality:
+
+| URL | Type | Notes |
+|-----|------|-------|
+| [https://en.wikipedia.org/wiki/Artificial_intelligence](https://en.wikipedia.org/wiki/Artificial_intelligence) | Static + deep content | Long-form structured article |
+| [https://vercel.com/](https://vercel.com/) | JS-rendered | Modern dynamic site |
+| [https://news.ycombinator.com/](https://news.ycombinator.com/) | Minimal HTML | Well-structured list data |
+
+## 🗂 Project Structure
 
 ```
 lyftr/
 ├── backend/
-│   ├── __init__.py
-│   ├── main.py              # FastAPI application
-│   ├── models.py            # Pydantic models
+│   ├── main.py
+│   ├── models.py
 │   ├── routes/
-│   │   ├── health.py        # Health check endpoint
-│   │   └── scrape.py        # Scrape endpoint
+│   │   ├── health.py
+│   │   └── scrape.py
 │   └── scraper/
-│       ├── static_scraper.py    # Static HTML scraper
-│       ├── js_scraper.py        # Playwright JS scraper
-│       ├── section_parser.py    # Section extraction
-│       └── scraper_service.py   # Main orchestration
+│       ├── static_scraper.py
+│       ├── js_scraper.py
+│       ├── section_parser.py
+│       └── scraper_service.py
 ├── frontend/
 │   ├── src/
-│   │   ├── App.jsx          
-│   │   └── App.css          
-│   └── dist/                # Built frontend (generated)
-├── run.sh                   # Setup and run script
-├── requirements.txt         # Python dependencies
-├── README.md               
-├── design_notes.md         # Design decisions
-└── capabilities.json       
+│   │   ├── App.jsx
+│   │   └── App.css
+│   └── dist/
+├── assets/                  # Documentation images
+├── run.sh
+├── requirements.txt
+├── README.md
+├── design_notes.md
+└── capabilities.json
 ```
 
-## Limitations
+## ⚠️ Known Limitations
 
-1. **Single Domain**: The scraper focuses on the initial domain and doesn't follow cross-domain links
-2. **Timeout Handling**: Some sites may block automation or take too long to load
-3. **Rate Limiting**: No built-in rate limiting - be respectful when scraping
-4. **Authentication**: Sites requiring login are not supported
-5. **CAPTCHA**: Sites with CAPTCHA will fail gracefully with an error message
+1. **Scraper stays within the initial domain** (no cross-domain crawling)
+2. **Websites with aggressive blocking** may load slowly or reject requests
+3. **Authentication and login-protected screens** are not supported
+4. **CAPTCHA-protected sites** will fail gracefully
